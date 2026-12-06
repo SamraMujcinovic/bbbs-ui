@@ -1,12 +1,11 @@
 import React, { useState, useEffect } from "react";
 import axios from "axios";
-import { Button } from "react-bootstrap";
 import { useNavigate } from "react-router-dom";
 import FilterComponent from "../filter/FilterComponent";
 import Table from "../table/Table";
 import ReactPaginate from "react-paginate";
 
-import { MAX_PAGE_SIZE, PAGE_SIZE } from "../utilis/ServiceUtil";
+import { hasAdminGroup, MAX_PAGE_SIZE, PAGE_SIZE } from "../utilis/ServiceUtil";
 import { format } from "date-fns";
 import ConfirmationModal from "../confirmation_modal/ConfirmationModal";
 
@@ -20,6 +19,8 @@ function Bills() {
   const [billToDelete, setBillToDelete] = useState(undefined);
 
   const navigate = useNavigate();
+
+  const userGroups = sessionStorage.getItem("roles");
 
   // table data
   const theadData = [
@@ -200,6 +201,48 @@ function Bills() {
       });
   };
 
+  const downloadExcelFile = async () => {
+    await axios
+      .get(`${process.env.REACT_APP_API_URL}/bills/download`, {
+        params: {
+          startDate: selectedFilters?.startDate ?? defaultStartDate,
+          endDate: selectedFilters?.endDate ?? defaultEndDate,
+          organisationFilter:
+            selectedFilters?.organisationFilter === ""
+              ? undefined
+              : selectedFilters?.organisationFilter,
+          volunteerFilter:
+            selectedFilters?.volunteerFilter === ""
+              ? undefined
+              : selectedFilters?.volunteerFilter,
+        },
+        responseType: "blob", // To handle the file response correctly
+        headers: {
+          Authorization: `Bearer ${sessionStorage.getItem("token")}`,
+        },
+      })
+      .then((response) => {
+        // Get the filename from the response headers
+        const contentDisposition = response.headers["content-disposition"];
+        const matches =
+          contentDisposition && contentDisposition.match(/filename="(.+)"/);
+        const filename =
+          matches && matches[1] ? matches[1] : "default_filename.xlsx"; // Fallback if no filename
+
+        // Create a link to trigger the download
+        const blob = new Blob([response.data], {
+          type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        }); // Excel MIME type
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = filename; // Use the filename from the server
+        link.click();
+      })
+      .catch((error) => {
+        console.error("Error downloading the file:", error);
+      });
+  };
+
   const actions = [
     {
       name: "Forma druženja",
@@ -227,6 +270,15 @@ function Bills() {
           defaultEndDate={defaultEndDate}
           onSearch={searchClicked}
         />
+        {hasAdminGroup(userGroups) ? (
+          <button
+            className="excel-button"
+            title="Generiši excel dokument"
+            onClick={downloadExcelFile}
+          >
+            <i className="fas fa-file-excel"></i>
+          </button>
+        ) : null}
       </div>
 
       <div className="footerDiv">
